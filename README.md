@@ -29,7 +29,7 @@ To run this system locally, the host machine must meet the following specificati
 Open your terminal or command prompt and clone this project:
 ```bash
 git clone https://github.com/Cucumber67/FYP
-cd FYP
+cd FYP/FYP_Web_Demo
 
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
 pip install -r requirements.txt
