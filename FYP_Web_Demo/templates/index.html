@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vehicle Emergency Detection System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    
+    <style>
+        .custom-file-upload {
+            display: block; padding: 12px; cursor: pointer;
+            background: #21262d; border: 1px solid #30363d;
+            border-radius: 6px; text-align: center; color: #8b949e;
+            transition: 0.2s; margin-top: 10px;
+        }
+        .custom-file-upload:hover { background: #30363d; color: white; }
+        input[type="file"] { display: none; }
+
+        /* Advanced Settings Styles */
+        .settings-panel { margin-top: 25px; border-top: 1px solid #30363d; padding-top: 20px; }
+        .custom-select {
+            width: 100%; padding: 10px; background: #21262d; color: white;
+            border: 1px solid #30363d; border-radius: 6px; margin-bottom: 15px;
+        }
+        .toggle-group { display: flex; flex-direction: column; gap: 12px; color: #8b949e; font-size: 0.9rem; }
+        .toggle-item { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+
+        /* Status Color Classes */
+        .status-text.safe { color: #3fb950; font-weight: bold; }
+        .status-text.warning { color: #f85149; font-weight: bold; animation: blink 1s infinite; }
+        .status-text.idle { color: #8b949e; font-weight: bold; }
+        
+        @keyframes blink { 
+            0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } 
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar">
+        <div class="logo">FCW AI System</div>
+    </nav>
+
+    <header class="hero">
+        <div class="hero-content">
+            <h1>Vision-Based On-Road <br> <span class="highlight">Emergency Detection</span></h1>
+            <p>An ensemble deep learning system fusing YOLOv8 and RT-DETR to predict collisions in real-time using optical expansion logic.</p>
+            <a href="#demo" class="btn">Try the Demo</a>
+        </div>
+    </header>
+
+    <section id="demo" class="demo-container">
+        <div class="demo-header">
+            <h2>Live System Output</h2>
+            <p>Processing: 1280x720 @ 30 FPS | Logic:  Hybrid ML Safety Engine</p>
+        </div>
+
+        <div class="dashboard">
+            <div class="video-wrapper">
+                <img src="{{ url_for('video_feed') }}" alt="Live AI Feed">
+                <div class="overlay-badges">
+                    <span class="badge live">● LIVE</span>
+                    <span class="badge model" id="active-model-badge">Ensemble: Active</span>
+                </div>
+            </div>
+
+            <div class="controls-wrapper">
+                <h3>System Status</h3>
+                <div class="status-card">
+                    <h4>Current State</h4>
+                    <p id="system-state" class="status-text idle">IDLE</p>
+                </div>
+
+                <h3 style="margin-top: 20px;">Input Source</h3>
+                <button onclick="setLiveMode()" class="btn" style="width: 100%; margin-bottom: 5px; background: #da3633; border: none;">
+                    🔴 Switch to Live Camera
+                </button>
+
+                <form action="/upload_video" method="post" enctype="multipart/form-data" class="upload-form">
+                    <label class="custom-file-upload">
+                        <input type="file" name="file" accept="video/*" onchange="this.form.submit()">
+                        📂 Upload Video File
+                    </label>
+                </form>
+
+                <div class="settings-panel">
+                    <h3>Advanced Settings</h3>
+                    <div class="control-group">
+                        <p style="margin-bottom: 8px; font-size: 0.85rem; color: #8b949e;">Detection Model:</p>
+                        <select onchange="updateModel(this.value)" class="custom-select">
+                            <option value="ensemble"> Ensemble (NMS)</option>
+                            <option value="yolo">YOLOv8 (High Speed)</option>
+                            <option value="rtdetr">RT-DETR (High Accuracy)</option>
+                        </select>
+                    </div>
+
+                    <div class="toggle-group">
+                        <label class="toggle-item">
+                            <input type="checkbox" checked onchange="toggleFeature('fisheye')"> Enable Lens Correction
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" onchange="toggleFeature('roi')"> Show Processing Zone (ROI)
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" onchange="toggleFeature('metadata')"> Show Physics Metadata
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="log-section" style="margin-top: 30px;">
+            <div style="background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px;">
+                <h3 style="margin-top: 0; display: flex; align-items: center; gap: 10px;">
+                    <span style="color: #f85149;">●</span> Live Incident Feed
+                </h3>
+                <table style="width: 100%; border-collapse: collapse; text-align: left; color: #8b949e;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid #30363d;">
+                            <th style="padding: 12px;">Timestamp</th>
+                            <th style="padding: 12px;">Detected Plate</th>
+                            <th style="padding: 12px;">TTC (Sec)</th>
+                            <th style="padding: 12px;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="log-table-body">
+                        <tr><td colspan="4" style="padding: 20px; text-align: center;">Waiting for detections...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        function setLiveMode() {
+            fetch('/set_live').then(response => {
+                if (response.ok) {
+                    alert("Switching to Live Camera...");
+                    setTimeout(() => window.location.reload(), 1000);
+                }
+            });
+        }
+
+        function toggleFeature(feature) {
+            let endpoint = `/toggle_${feature}`;
+            fetch(endpoint).then(response => response.json()).then(data => console.log(`${feature}: ${data.value}`));
+        }
+
+        function updateModel(modelName) {
+            fetch(`/set_model/${modelName}`).then(response => response.json()).then(data => {
+                document.getElementById('active-model-badge').innerText = 
+                    modelName.charAt(0).toUpperCase() + modelName.slice(1) + ": Active";
+            });
+        }
+
+        function updateIncidentLog() {
+            fetch('/get_recent_logs')
+                .then(response => response.json())
+                .then(data => {
+                    const tbody = document.getElementById('log-table-body');
+                    if (data.length === 0) return;
+                    tbody.innerHTML = '';
+                    data.forEach(log => {
+                        const row = `
+                            <tr style="border-bottom: 1px solid #21262d;">
+                                <td style="padding: 12px;">${log.time}</td>
+                                <td style="padding: 12px;"><span style="background: #238636; color: white; padding: 2px 8px; border-radius: 4px; font-family: monospace;">${log.plate}</span></td>
+                                <td style="padding: 12px; color: #f85149; font-weight: bold;">${log.ttc}s</td>
+                                <td style="padding: 12px;"><span style="color: #3fb950;">Saved to Cloud</span></td>
+                            </tr>`;
+                        tbody.insertAdjacentHTML('beforeend', row);
+                    });
+                });
+        }
+
+        // Add this to update the Monitoring/Warning text
+        function pollStatus() {
+            fetch('/get_status').then(response => response.json()).then(data => {
+                const stateEl = document.getElementById('system-state');
+                stateEl.innerText = data.state;
+                stateEl.className = 'status-text ' + data.state.toLowerCase();
+            });
+        }
+
+        setInterval(updateIncidentLog, 3000);
+        setInterval(pollStatus, 1000); 
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <section class="dashboard-section" style="padding: 2rem 10%; background: #f8f9fa;">
+        <h2 style="text-align: center; margin-bottom: 20px; color: #21262d;">System Engineering Diagnostics</h2>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            
+            <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); height: 300px; position: relative;">
+                <canvas id="fpsChart"></canvas>
+            </div>
+            
+            <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); height: 300px; position: relative;">
+                <canvas id="spatialChart"></canvas>
+            </div>
+
+            <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); height: 300px; position: relative;">
+                <canvas id="ttcChart"></canvas>
+            </div>
+
+            <div style="background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); height: 300px; position: relative;">
+                <canvas id="confidenceChart"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</body>
+</html>
